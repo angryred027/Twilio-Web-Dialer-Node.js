@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Twilio Browser Dialer</title>
+  <script src="twilio.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 30px; }
+    .button { padding: 10px 20px; font-size: 16px; margin: 5px; cursor: pointer; }
+    #call-btn { background: #28a745; color: white; }
+    #hangup-btn { background: #dc3545; color: white; }
+    #start-btn { background: #007bff; color: white; }
+  </style>
+</head>
+<body>
+
+<h2>Twilio Browser Dialer</h2>
+
+<input type="text" id="phone" placeholder="Phone number (E.164)" value="+17164568292">
+<br><br>
+
+<button id="start-btn" class="button">Start Device</button>
+<button id="call-btn" class="button" disabled>📞 Call</button>
+<button id="hangup-btn" class="button" disabled>❌ Hang Up</button>
+
+<script>
+let device;
+let currentCall;
+
+// Create audio element
+const audioEl = document.createElement("audio");
+audioEl.autoplay = true;
+document.body.appendChild(audioEl);
+
+// Start Device
+document.getElementById("start-btn").onclick = async () => {
+  try {
+    const token = await fetch("/token").then(r => r.text());
+    device = new Twilio.Device(token, { debug: true });
+
+    // Must register device
+    device.register();
+
+    // Device ready
+    device.on("registered", () => {
+      console.log("Device ready!");
+      document.getElementById("call-btn").disabled = false;
+    });
+
+    device.on("error", (err) => console.error("Device error:", err));
+
+    // Handle call connect
+    device.on("connect", (conn) => {
+      currentCall = conn;
+
+      // Attach audio once call is accepted
+      conn.on("accept", () => {
+        if (conn.mediaStream) {
+          audioEl.srcObject = conn.mediaStream;
+        }
+      });
+
+      document.getElementById("hangup-btn").disabled = false;
+      document.getElementById("call-btn").disabled = true;
+      console.log("Call connected");
+    });
+
+    device.on("disconnect", () => {
+      currentCall = null;
+      document.getElementById("hangup-btn").disabled = true;
+      document.getElementById("call-btn").disabled = false;
+      console.log("Call ended");
+    });
+
+  } catch (err) {
+    console.error("Error initializing device:", err);
+  }
+};
+
+// Call button
+document.getElementById("call-btn").onclick = () => {
+  const phone = document.getElementById("phone").value.trim();
+  if (!phone) return alert("Enter phone number");
+
+  // Always safe: connect, then handle audio in 'connect' event
+  device.connect({ params: { To: phone } });
+  document.getElementById("hangup-btn").disabled = false;
+};
+
+// Hangup button
+document.getElementById("hangup-btn").onclick = () => {
+  // Official safe method: disconnect all connections
+  device.disconnectAll();
+  currentCall = null;
+  document.getElementById("hangup-btn").disabled = true;
+  document.getElementById("call-btn").disabled = false;
+};
+</script>
+
+</body>
+</html>
